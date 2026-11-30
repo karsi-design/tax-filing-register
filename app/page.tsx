@@ -7,7 +7,6 @@ const DOC_TYPES = [
   { key: "computation", label: "Computation" },
   { key: "balanceSheet", label: "Balance Sheet" },
   { key: "taxAudit", label: "Tax Audit Report" },
-  { key: "panCard", label: "PAN Card" },
 ] as const;
 type DocKey = (typeof DOC_TYPES)[number]["key"];
 
@@ -15,6 +14,62 @@ type Doc = { fileId: string; name: string; mimeType: string; modifiedTime: strin
 type Record_ = { folderId: string; ay: string; fy: string; docs: Partial<Record<DocKey, Doc>> };
 type EntityType = "person" | "company";
 type Person = { id: string; name: string; type: EntityType };
+
+// ---- Profile details (Aadhaar, PAN, bank accounts, depository accounts) ----
+// These live at the person level, not per filing year, so they're separate
+// from the AY/FY register above.
+type ProfileFile = { fileId: string; name: string; mimeType: string } | null;
+type BankAccount = {
+  id: string;
+  bankName: string;
+  accountNumber: string;
+  ifsc: string;
+  accountType: string;
+  file: ProfileFile;
+};
+type DepositoryDetail = {
+  id: string;
+  dpName: string;
+  dpId: string;
+  clientId: string;
+  file: ProfileFile;
+};
+type Profile = {
+  aadhaarNumber: string;
+  aadhaarFile: ProfileFile;
+  panNumber: string;
+  panFile: ProfileFile;
+  bankAccounts: BankAccount[];
+  depositoryDetails: DepositoryDetail[];
+};
+const EMPTY_PROFILE: Profile = {
+  aadhaarNumber: "",
+  aadhaarFile: null,
+  panNumber: "",
+  panFile: null,
+  bankAccounts: [],
+  depositoryDetails: [],
+};
+
+function newId() {
+  return Math.random().toString(36).slice(2, 10);
+}
+
+/** Shared by DocModal and ProfileFileSlot — fetches the file and triggers a real browser
+ *  download, so callers can show a spinner for the whole transfer instead of a plain link. */
+async function downloadFileToDisk(fileId: string, name: string) {
+  const res = await fetch(`/api/file/${fileId}?download=1`);
+  if (!res.ok) throw new Error("Download failed");
+  const blob = await res.blob();
+  const blobUrl = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = blobUrl;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(blobUrl);
+}
 
 function Spinner({ size = 15 }: { size?: number }) {
   return (
@@ -50,6 +105,7 @@ export default function Page() {
   >(null);
   const [busy, setBusy] = useState(false);
   const [editMode, setEditMode] = useState(false);
+  const [activeTab, setActiveTab] = useState<"register" | "profile">("register");
 
   async function loadPeople(selectId?: string) {
     try {
@@ -104,6 +160,9 @@ export default function Page() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? `Could not add ${entityType === "company" ? "company" : "family member"}`);
       await loadPeople(data.person.id);
+      // Jump straight to the Profile tab for a new family member so Aadhaar/PAN/bank
+      // details can be added right away; companies just land on the register as usual.
+      setActiveTab(entityType === "person" ? "profile" : "register");
       setModal(null);
     } catch (e: any) {
       alert(e.message);
@@ -195,6 +254,14 @@ export default function Page() {
   const selectedPerson = people?.find((p) => p.id === selectedPersonId) ?? null;
   const familyMembers = people?.filter((p) => p.type === "person") ?? [];
   const companies = people?.filter((p) => p.type === "company") ?? [];
+  const showTabs = selectedPerson?.type === "person";
+  const showRegister = !showTabs || activeTab === "register";
+  const showProfile = showTabs && activeTab === "profile";
+
+  function selectPerson(id: string | null) {
+    setSelectedPersonId(id);
+    setActiveTab("register");
+  }
 
   return (
     <div className="wrap">
@@ -206,7 +273,7 @@ export default function Page() {
             <div className="sub">Every year&rsquo;s return, computation, balance sheet and audit report, stored in Drive.</div>
           </div>
         </div>
-        {selectedPersonId && (
+        {selectedPersonId && showRegister && (
           <div className="headerActions">
             <button className="addbtn" onClick={() => setModal({ kind: "addYear" })}>
               + Add filing year
@@ -224,106 +291,131 @@ export default function Page() {
       <div className="personbar">
         <div className="entityGroup">
           <label htmlFor="personSelect">Family member</label>
-          <select
-            id="personSelect"
-            value={selectedPerson?.type === "person" ? selectedPersonId ?? "" : ""}
-            onChange={(e) => setSelectedPersonId(e.target.value || null)}
-            disabled={!familyMembers.length}
-          >
-            <option value="">{familyMembers.length ? "Choose\u2026" : "No family members yet"}</option>
-            {familyMembers.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-          <button className="addbtn ghost" onClick={() => setModal({ kind: "addPerson", entityType: "person" })}>
-            + Add family member
-          </button>
+          <div className="entityControls">
+            <select
+              id="personSelect"
+              value={selectedPerson?.type === "person" ? selectedPersonId ?? "" : ""}
+              onChange={(e) => selectPerson(e.target.value || null)}
+              disabled={!familyMembers.length}
+            >
+              <option value="">{familyMembers.length ? "Choose\u2026" : "No family members yet"}</option>
+              {familyMembers.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            <button className="addbtn ghost" onClick={() => setModal({ kind: "addPerson", entityType: "person" })}>
+              + Add family member
+            </button>
+          </div>
         </div>
 
         <div className="entityGroup">
           <label htmlFor="companySelect">Company</label>
-          <select
-            id="companySelect"
-            value={selectedPerson?.type === "company" ? selectedPersonId ?? "" : ""}
-            onChange={(e) => setSelectedPersonId(e.target.value || null)}
-            disabled={!companies.length}
-          >
-            <option value="">{companies.length ? "Choose\u2026" : "No companies yet"}</option>
-            {companies.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-          <button className="addbtn ghost" onClick={() => setModal({ kind: "addPerson", entityType: "company" })}>
-            + Add company
-          </button>
+          <div className="entityControls">
+            <select
+              id="companySelect"
+              value={selectedPerson?.type === "company" ? selectedPersonId ?? "" : ""}
+              onChange={(e) => selectPerson(e.target.value || null)}
+              disabled={!companies.length}
+            >
+              <option value="">{companies.length ? "Choose\u2026" : "No companies yet"}</option>
+              {companies.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            <button className="addbtn ghost" onClick={() => setModal({ kind: "addPerson", entityType: "company" })}>
+              + Add company
+            </button>
+          </div>
         </div>
       </div>
 
       {error && <p style={{ color: "var(--missing)" }}>{error}</p>}
 
-      <div className="register">
-        {!selectedPersonId ? (
-          <div className="empty">
-            Add a family member or a company to start their filing register.
-            <br />
-            <button
-              className="addbtn"
-              style={{ marginTop: 14 }}
-              onClick={() => setModal({ kind: "addPerson", entityType: "person" })}
-            >
-              + Add family member
-            </button>
-          </div>
-        ) : records === null ? (
-          <div className="empty">Loading…</div>
-        ) : records.length === 0 ? (
-          <div className="empty">
-            No filing years yet.
-            <br />
-            <button className="addbtn" style={{ marginTop: 14 }} onClick={() => setModal({ kind: "addYear" })}>
-              + Add filing year
-            </button>
-          </div>
-        ) : (
-          <>
-            <div className="row head">
-              <div>Year</div>
-              {DOC_TYPES.map((d) => (
-                <div key={d.key}>{d.label}</div>
-              ))}
+      {showTabs && (
+        <div className="tabbar">
+          <button
+            className={"tabbtn" + (activeTab === "register" ? " active" : "")}
+            onClick={() => setActiveTab("register")}
+          >
+            Filing Register
+          </button>
+          <button
+            className={"tabbtn" + (activeTab === "profile" ? " active" : "")}
+            onClick={() => setActiveTab("profile")}
+          >
+            Profile Details
+          </button>
+        </div>
+      )}
+
+      {showRegister && (
+        <div className="register">
+          {!selectedPersonId ? (
+            <div className="empty">
+              Add a family member or a company to start their filing register.
+              <br />
+              <button
+                className="addbtn"
+                style={{ marginTop: 14 }}
+                onClick={() => setModal({ kind: "addPerson", entityType: "person" })}
+              >
+                + Add family member
+              </button>
             </div>
-            {records.map((rec) => (
-              <div className="row" key={rec.folderId}>
-                <div
-                  className={"yearcell" + (editMode ? " editable" : "")}
-                  onClick={() => editMode && setModal({ kind: "editYear", record: rec })}
-                >
-                  <div className="fy">FY {rec.fy}</div>
-                  <div className="ay">AY {rec.ay}</div>
-                </div>
-                {DOC_TYPES.map((dt) => {
-                  const doc = rec.docs[dt.key];
-                  return (
-                    <div className="doccell" data-label={dt.label} key={dt.key}>
-                      <button
-                        className={"chip" + (doc ? " filled" : "")}
-                        onClick={() => setModal({ kind: "doc", record: rec, docType: dt.key })}
-                      >
-                        <span className="dot" />
-                        <span className="fname">{doc ? doc.name : "Not uploaded"}</span>
-                      </button>
-                    </div>
-                  );
-                })}
+          ) : records === null ? (
+            <div className="empty">Loading…</div>
+          ) : records.length === 0 ? (
+            <div className="empty">
+              No filing years yet.
+              <br />
+              <button className="addbtn" style={{ marginTop: 14 }} onClick={() => setModal({ kind: "addYear" })}>
+                + Add filing year
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="row head">
+                <div>Year</div>
+                {DOC_TYPES.map((d) => (
+                  <div key={d.key}>{d.label}</div>
+                ))}
               </div>
-            ))}
-          </>
-        )}
-      </div>
+              {records.map((rec) => (
+                <div className="row" key={rec.folderId}>
+                  <div
+                    className={"yearcell" + (editMode ? " editable" : "")}
+                    onClick={() => editMode && setModal({ kind: "editYear", record: rec })}
+                  >
+                    <div className="fy">FY {rec.fy}</div>
+                    <div className="ay">AY {rec.ay}</div>
+                  </div>
+                  {DOC_TYPES.map((dt) => {
+                    const doc = rec.docs[dt.key];
+                    return (
+                      <div className="doccell" data-label={dt.label} key={dt.key}>
+                        <button
+                          className={"chip" + (doc ? " filled" : "")}
+                          onClick={() => setModal({ kind: "doc", record: rec, docType: dt.key })}
+                        >
+                          <span className="dot" />
+                          <span className="fname">{doc ? doc.name : "Not uploaded"}</span>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
+            </>
+          )}
+        </div>
+      )}
+
+      {showProfile && selectedPersonId && <ProfileTab personId={selectedPersonId} />}
 
       <footer>
         {selectedPerson
@@ -435,17 +527,7 @@ function DocModal({
     if (!doc) return;
     setDownloading(true);
     try {
-      const res = await fetch(`/api/file/${doc.fileId}?download=1`);
-      if (!res.ok) throw new Error("Download failed");
-      const blob = await res.blob();
-      const blobUrl = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = blobUrl;
-      a.download = doc.name;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(blobUrl);
+      await downloadFileToDisk(doc.fileId, doc.name);
     } catch (e: any) {
       alert(e.message);
     } finally {
@@ -625,6 +707,276 @@ function EditYearModal({
           <button onClick={onClose}>Cancel</button>
         </div>
       </div>
+    </div>
+  );
+}
+
+function ProfileTab({ personId }: { personId: string }) {
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [uploadingKey, setUploadingKey] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  async function load() {
+    try {
+      const res = await fetch(`/api/profile?personId=${encodeURIComponent(personId)}`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Failed to load profile");
+      setProfile({ ...EMPTY_PROFILE, ...data.profile });
+      setLoadError(null);
+    } catch (e: any) {
+      setLoadError(e.message);
+    }
+  }
+
+  useEffect(() => {
+    setProfile(null);
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [personId]);
+
+  async function uploadProfileFile(key: string, file: File): Promise<ProfileFile> {
+    setUploadingKey(key);
+    try {
+      const form = new FormData();
+      form.append("personId", personId);
+      form.append("key", key);
+      form.append("file", file);
+      const res = await fetch("/api/profile/upload", { method: "POST", body: form });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Upload failed");
+      return { fileId: data.fileId, name: data.name, mimeType: data.mimeType };
+    } finally {
+      setUploadingKey(null);
+    }
+  }
+
+  async function handleSave() {
+    if (!profile) return;
+    setSaving(true);
+    try {
+      const res = await fetch("/api/profile", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ personId, profile }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Failed to save profile");
+    } catch (e: any) {
+      alert(e.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (loadError) return <p style={{ color: "var(--missing)" }}>{loadError}</p>;
+  if (!profile) return <div className="profile empty">Loading…</div>;
+
+  function set<K extends keyof Profile>(key: K, value: Profile[K]) {
+    setProfile((p) => (p ? { ...p, [key]: value } : p));
+  }
+
+  function addBankAccount() {
+    set("bankAccounts", [
+      ...profile!.bankAccounts,
+      { id: newId(), bankName: "", accountNumber: "", ifsc: "", accountType: "", file: null },
+    ]);
+  }
+  function updateBankAccount(id: string, patch: Partial<BankAccount>) {
+    set(
+      "bankAccounts",
+      profile!.bankAccounts.map((b) => (b.id === id ? { ...b, ...patch } : b))
+    );
+  }
+  function removeBankAccount(id: string) {
+    set("bankAccounts", profile!.bankAccounts.filter((b) => b.id !== id));
+  }
+
+  function addDepository() {
+    set("depositoryDetails", [
+      ...profile!.depositoryDetails,
+      { id: newId(), dpName: "", dpId: "", clientId: "", file: null },
+    ]);
+  }
+  function updateDepository(id: string, patch: Partial<DepositoryDetail>) {
+    set(
+      "depositoryDetails",
+      profile!.depositoryDetails.map((d) => (d.id === id ? { ...d, ...patch } : d))
+    );
+  }
+  function removeDepository(id: string) {
+    set("depositoryDetails", profile!.depositoryDetails.filter((d) => d.id !== id));
+  }
+
+  return (
+    <div className="profile">
+      <div className="profileSection">
+        <div className="profileSectionHead">
+          <h3>Aadhaar</h3>
+        </div>
+        <div className="profileCard">
+          <div className="profileCardGrid" style={{ gridTemplateColumns: "1fr" }}>
+            <input
+              placeholder="1234 5678 9012"
+              value={profile.aadhaarNumber}
+              onChange={(e) => set("aadhaarNumber", e.target.value)}
+            />
+          </div>
+          <ProfileFileSlot
+            file={profile.aadhaarFile}
+            uploading={uploadingKey === "aadhaar"}
+            onUpload={async (f) => set("aadhaarFile", await uploadProfileFile("aadhaar", f))}
+          />
+        </div>
+      </div>
+
+      <div className="profileSection">
+        <div className="profileSectionHead">
+          <h3>PAN</h3>
+        </div>
+        <div className="profileCard">
+          <div className="profileCardGrid" style={{ gridTemplateColumns: "1fr" }}>
+            <input
+              placeholder="ABCDE1234F"
+              value={profile.panNumber}
+              onChange={(e) => set("panNumber", e.target.value)}
+            />
+          </div>
+          <ProfileFileSlot
+            file={profile.panFile}
+            uploading={uploadingKey === "pan"}
+            onUpload={async (f) => set("panFile", await uploadProfileFile("pan", f))}
+          />
+        </div>
+      </div>
+
+      <div className="profileSection">
+        <div className="profileSectionHead">
+          <h3>Bank Accounts</h3>
+          <button className="addbtn ghost" onClick={addBankAccount}>
+            + Add bank account
+          </button>
+        </div>
+        {profile.bankAccounts.length === 0 && <div className="profileEmpty">No bank accounts added yet.</div>}
+        {profile.bankAccounts.map((b) => (
+          <div className="profileCard" key={b.id}>
+            <div className="profileCardGrid">
+              <input
+                placeholder="Bank name"
+                value={b.bankName}
+                onChange={(e) => updateBankAccount(b.id, { bankName: e.target.value })}
+              />
+              <input
+                placeholder="Account number"
+                value={b.accountNumber}
+                onChange={(e) => updateBankAccount(b.id, { accountNumber: e.target.value })}
+              />
+              <input placeholder="IFSC" value={b.ifsc} onChange={(e) => updateBankAccount(b.id, { ifsc: e.target.value })} />
+              <input
+                placeholder="Account type (Savings / Current)"
+                value={b.accountType}
+                onChange={(e) => updateBankAccount(b.id, { accountType: e.target.value })}
+              />
+            </div>
+            <ProfileFileSlot
+              file={b.file}
+              uploading={uploadingKey === `bank-${b.id}`}
+              onUpload={async (f) => updateBankAccount(b.id, { file: await uploadProfileFile(`bank-${b.id}`, f) })}
+            />
+            <button className="profileRemoveBtn" onClick={() => removeBankAccount(b.id)}>
+              Remove
+            </button>
+          </div>
+        ))}
+      </div>
+
+      <div className="profileSection">
+        <div className="profileSectionHead">
+          <h3>Depository Details</h3>
+          <button className="addbtn ghost" onClick={addDepository}>
+            + Add depository account
+          </button>
+        </div>
+        {profile.depositoryDetails.length === 0 && (
+          <div className="profileEmpty">No depository accounts added yet.</div>
+        )}
+        {profile.depositoryDetails.map((d) => (
+          <div className="profileCard" key={d.id}>
+            <div className="profileCardGrid">
+              <input placeholder="DP name" value={d.dpName} onChange={(e) => updateDepository(d.id, { dpName: e.target.value })} />
+              <input placeholder="DP ID" value={d.dpId} onChange={(e) => updateDepository(d.id, { dpId: e.target.value })} />
+              <input
+                placeholder="Client / BO ID"
+                value={d.clientId}
+                onChange={(e) => updateDepository(d.id, { clientId: e.target.value })}
+              />
+            </div>
+            <ProfileFileSlot
+              file={d.file}
+              uploading={uploadingKey === `depository-${d.id}`}
+              onUpload={async (f) => updateDepository(d.id, { file: await uploadProfileFile(`depository-${d.id}`, f) })}
+            />
+            <button className="profileRemoveBtn" onClick={() => removeDepository(d.id)}>
+              Remove
+            </button>
+          </div>
+        ))}
+      </div>
+
+      <div className="profileSaveBar">
+        <button className="primary" style={{ flex: "none" }} disabled={saving} onClick={handleSave}>
+          {saving ? <Spinner /> : "Save changes"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ProfileFileSlot({
+  file,
+  uploading,
+  onUpload,
+}: {
+  file: ProfileFile;
+  uploading: boolean;
+  onUpload: (file: File) => void;
+}) {
+  const [downloading, setDownloading] = useState(false);
+
+  async function handleDownload() {
+    if (!file) return;
+    setDownloading(true);
+    try {
+      await downloadFileToDisk(file.fileId, file.name);
+    } catch (e: any) {
+      alert(e.message);
+    } finally {
+      setDownloading(false);
+    }
+  }
+
+  return (
+    <div className="profileFileSlot">
+      <span className={"chip" + (file ? " filled" : "")}>
+        <span className="dot" />
+        <span className="fname">{file ? file.name : "No file uploaded"}</span>
+      </span>
+      {file && (
+        <button className="addbtn ghost" disabled={downloading} onClick={handleDownload}>
+          {downloading ? <Spinner /> : "Download"}
+        </button>
+      )}
+      <label className="addbtn ghost">
+        {uploading ? <Spinner /> : file ? "Replace" : "Upload"}
+        <input
+          type="file"
+          disabled={uploading}
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) onUpload(f);
+          }}
+        />
+      </label>
     </div>
   );
 }

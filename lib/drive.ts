@@ -8,7 +8,6 @@ export const DOC_TYPES = [
   { key: "computation", label: "Computation" },
   { key: "balanceSheet", label: "Balance Sheet" },
   { key: "taxAudit", label: "Tax Audit Report" },
-  { key: "panCard", label: "PAN Card" },
 ] as const;
 
 export type DocKey = (typeof DOC_TYPES)[number]["key"];
@@ -249,4 +248,112 @@ export async function getFileStream(fileId: string) {
     mimeType: meta.data.mimeType ?? "application/octet-stream",
     stream: content.data as NodeJS.ReadableStream,
   };
+}
+
+// ---- Profile details (Aadhaar, PAN, bank accounts, depository accounts) ----
+// Stored as a single "profile.json" file sitting directly in the person's own
+// folder (a sibling of their "AY ..." year folders) — these are person-level
+// facts, not tied to any one filing year.
+
+export type ProfileFile = { fileId: string; name: string; mimeType: string } | null;
+export type BankAccount = {
+  id: string;
+  bankName: string;
+  accountNumber: string;
+  ifsc: string;
+  accountType: string;
+  file: ProfileFile;
+};
+export type DepositoryDetail = {
+  id: string;
+  dpName: string;
+  dpId: string;
+  clientId: string;
+  file: ProfileFile;
+};
+export type Profile = {
+  aadhaarNumber: string;
+  aadhaarFile: ProfileFile;
+  panNumber: string;
+  panFile: ProfileFile;
+  bankAccounts: BankAccount[];
+  depositoryDetails: DepositoryDetail[];
+};
+const EMPTY_PROFILE: Profile = {
+  aadhaarNumber: "",
+  aadhaarFile: null,
+  panNumber: "",
+  panFile: null,
+  bankAccounts: [],
+  depositoryDetails: [],
+};
+
+async function findProfileFile(drive: drive_v3.Drive, personId: string) {
+  const res = await drive.files.list({
+    q: `'${personId}' in parents and name = 'profile.json' and trashed = false`,
+    fields: "files(id)",
+  });
+  return res.data.files?.[0] ?? null;
+}
+
+/** Reads a person's profile.json, or an empty profile if they don't have one yet. */
+export async function getProfile(personId: string): Promise<Profile> {
+  const drive = getDrive();
+  const existing = await findProfileFile(drive, personId);
+  if (!existing?.id) return EMPTY_PROFILE;
+  const res = await drive.files.get({ fileId: existing.id, alt: "media" }, { responseType: "text" });
+  try {
+    return { ...EMPTY_PROFILE, ...JSON.parse(res.data as unknown as string) };
+  } catch {
+    return EMPTY_PROFILE;
+  }
+}
+
+/** Overwrites a person's profile.json with the given profile (creating it if missing). */
+export async function saveProfile(personId: string, profile: Profile): Promise<void> {
+  const drive = getDrive();
+  const existing = await findProfileFile(drive, personId);
+  const { Readable } = await import("stream");
+  const body = JSON.stringify(profile);
+  if (existing?.id) {
+    await drive.files.update({ fileId: existing.id, media: { mimeType: "application/json", body: Readable.from(body) } });
+  } else {
+    await drive.files.create({
+      requestBody: { name: "profile.json", parents: [personId] },
+      media: { mimeType: "application/json", body: Readable.from(body) },
+      fields: "id",
+    });
+  }
+}
+
+/** Uploads a profile-level document (Aadhaar/PAN/bank passbook/depository statement),
+ *  keyed by a stable string (e.g. "aadhaar", "pan", "bank-<id>", "depository-<id>") so a
+ *  re-upload for the same key replaces the previous file instead of leaving duplicates. */
+export async function uploadProfileDoc(
+  personId: string,
+  key: string,
+  fileName: string,
+  mimeType: string,
+  buffer: Buffer
+): Promise<{ fileId: string; name: string; mimeType: string }> {
+  const drive = getDrive();
+  const prefix = `profile-${key}.`;
+
+  const existing = await drive.files.list({
+    q: `'${personId}' in parents and trashed = false`,
+    fields: "files(id, name)",
+  });
+  for (const f of existing.data.files ?? []) {
+    if (f.name?.startsWith(prefix) && f.id) await drive.files.delete({ fileId: f.id });
+  }
+
+  const ext = fileName.includes(".") ? fileName.slice(fileName.lastIndexOf(".")) : "";
+  const storedName = `${prefix.slice(0, -1)}${ext}`;
+  const { Readable } = await import("stream");
+  const created = await drive.files.create({
+    requestBody: { name: storedName, parents: [personId] },
+    media: { mimeType, body: Readable.from(buffer) },
+    fields: "id, name, mimeType",
+  });
+  return { fileId: created.data.id!, name: created.data.name!, mimeType: created.data.mimeType ?? mimeType };
 }
