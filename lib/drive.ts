@@ -8,6 +8,7 @@ export const DOC_TYPES = [
   { key: "computation", label: "Computation" },
   { key: "balanceSheet", label: "Balance Sheet" },
   { key: "taxAudit", label: "Tax Audit Report" },
+  { key: "panCard", label: "PAN Card" },
 ] as const;
 
 export type DocKey = (typeof DOC_TYPES)[number]["key"];
@@ -59,45 +60,58 @@ function docKeyForFileName(name: string): DocKey | null {
   return match ? match.key : null;
 }
 
-export type Person = { id: string; name: string };
+export type EntityType = "person" | "company";
+export type Person = { id: string; name: string; type: EntityType };
 
-/** Lists every family member — one subfolder per person, directly under the root. */
+/** Lists every family member AND every company — one subfolder per entity, directly under the
+ *  root, distinguished by a "entityType" custom property (defaults to "person" for folders
+ *  created before companies existed). */
 export async function listPeople(): Promise<Person[]> {
   const drive = getDrive();
   const root = rootFolderId();
 
   const res = await drive.files.list({
     q: `'${root}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false`,
-    fields: "files(id, name)",
+    fields: "files(id, name, properties)",
     pageSize: 200,
   });
 
   return (res.data.files ?? [])
     .filter((f) => f.id && f.name)
-    .map((f) => ({ id: f.id!, name: f.name! }))
+    .map((f) => ({
+      id: f.id!,
+      name: f.name!,
+      type: (f.properties?.entityType as EntityType) ?? "person",
+    }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** Finds a family member's folder by name, creating it under the root if missing. */
-export async function ensurePerson(name: string): Promise<Person> {
+/** Finds a family member's or company's folder by name, creating it (tagged with its type)
+ *  under the root if missing. */
+export async function ensurePerson(name: string, type: EntityType = "person"): Promise<Person> {
   const drive = getDrive();
   const root = rootFolderId();
   const safeName = name.replace(/'/g, "\\'");
 
   const existing = await drive.files.list({
     q: `'${root}' in parents and name = '${safeName}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`,
-    fields: "files(id, name)",
+    fields: "files(id, name, properties)",
   });
   if (existing.data.files && existing.data.files.length > 0) {
     const f = existing.data.files[0];
-    return { id: f.id!, name: f.name! };
+    return { id: f.id!, name: f.name!, type: (f.properties?.entityType as EntityType) ?? "person" };
   }
 
   const created = await drive.files.create({
-    requestBody: { name, mimeType: "application/vnd.google-apps.folder", parents: [root] },
-    fields: "id, name",
+    requestBody: {
+      name,
+      mimeType: "application/vnd.google-apps.folder",
+      parents: [root],
+      properties: { entityType: type },
+    },
+    fields: "id, name, properties",
   });
-  return { id: created.data.id!, name: created.data.name! };
+  return { id: created.data.id!, name: created.data.name!, type };
 }
 
 /** Lists every filing-year folder under one person's folder, each with its uploaded documents. */

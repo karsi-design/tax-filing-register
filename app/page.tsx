@@ -7,12 +7,23 @@ const DOC_TYPES = [
   { key: "computation", label: "Computation" },
   { key: "balanceSheet", label: "Balance Sheet" },
   { key: "taxAudit", label: "Tax Audit Report" },
+  { key: "panCard", label: "PAN Card" },
 ] as const;
 type DocKey = (typeof DOC_TYPES)[number]["key"];
 
 type Doc = { fileId: string; name: string; mimeType: string; modifiedTime: string };
 type Record_ = { folderId: string; ay: string; fy: string; docs: Partial<Record<DocKey, Doc>> };
-type Person = { id: string; name: string };
+type EntityType = "person" | "company";
+type Person = { id: string; name: string; type: EntityType };
+
+function Spinner({ size = 15 }: { size?: number }) {
+  return (
+    <svg className="spinner" width={size} height={size} viewBox="0 0 24 24" fill="none" aria-label="Loading">
+      <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" opacity="0.25" />
+      <path d="M22 12a10 10 0 0 0-10-10" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+    </svg>
+  );
+}
 
 /** Given a "YYYY-YY" year string, returns the adjacent year in the given direction
  *  (+1 for AY from FY, -1 for FY from AY). Returns "" if the input isn't a full,
@@ -34,7 +45,7 @@ export default function Page() {
     | { kind: "doc"; record: Record_; docType: DocKey }
     | { kind: "addYear" }
     | { kind: "editYear"; record: Record_ }
-    | { kind: "addPerson" }
+    | { kind: "addPerson"; entityType: EntityType }
     | null
   >(null);
   const [busy, setBusy] = useState(false);
@@ -44,7 +55,7 @@ export default function Page() {
     try {
       const res = await fetch("/api/people");
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Failed to load family members");
+      if (!res.ok) throw new Error(data.error ?? "Failed to load family members and companies");
       setPeople(data.people);
       setError(null);
       if (selectId) {
@@ -82,16 +93,16 @@ export default function Page() {
     }
   }, [selectedPersonId]);
 
-  async function handleAddPerson(name: string) {
+  async function handleAddPerson(name: string, entityType: EntityType) {
     setBusy(true);
     try {
       const res = await fetch("/api/people", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name }),
+        body: JSON.stringify({ name, type: entityType }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Could not add family member");
+      if (!res.ok) throw new Error(data.error ?? `Could not add ${entityType === "company" ? "company" : "family member"}`);
       await loadPeople(data.person.id);
       setModal(null);
     } catch (e: any) {
@@ -182,6 +193,8 @@ export default function Page() {
   }
 
   const selectedPerson = people?.find((p) => p.id === selectedPersonId) ?? null;
+  const familyMembers = people?.filter((p) => p.type === "person") ?? [];
+  const companies = people?.filter((p) => p.type === "company") ?? [];
 
   return (
     <div className="wrap">
@@ -209,23 +222,45 @@ export default function Page() {
       </header>
 
       <div className="personbar">
-        <label htmlFor="personSelect">Family member</label>
-        <select
-          id="personSelect"
-          value={selectedPersonId ?? ""}
-          onChange={(e) => setSelectedPersonId(e.target.value || null)}
-          disabled={!people || people.length === 0}
-        >
-          {(!people || people.length === 0) && <option value="">No family members yet</option>}
-          {people?.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-        <button className="addbtn ghost" onClick={() => setModal({ kind: "addPerson" })}>
-          + Add family member
-        </button>
+        <div className="entityGroup">
+          <label htmlFor="personSelect">Family member</label>
+          <select
+            id="personSelect"
+            value={selectedPerson?.type === "person" ? selectedPersonId ?? "" : ""}
+            onChange={(e) => setSelectedPersonId(e.target.value || null)}
+            disabled={!familyMembers.length}
+          >
+            <option value="">{familyMembers.length ? "Choose\u2026" : "No family members yet"}</option>
+            {familyMembers.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+          <button className="addbtn ghost" onClick={() => setModal({ kind: "addPerson", entityType: "person" })}>
+            + Add family member
+          </button>
+        </div>
+
+        <div className="entityGroup">
+          <label htmlFor="companySelect">Company</label>
+          <select
+            id="companySelect"
+            value={selectedPerson?.type === "company" ? selectedPersonId ?? "" : ""}
+            onChange={(e) => setSelectedPersonId(e.target.value || null)}
+            disabled={!companies.length}
+          >
+            <option value="">{companies.length ? "Choose\u2026" : "No companies yet"}</option>
+            {companies.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          <button className="addbtn ghost" onClick={() => setModal({ kind: "addPerson", entityType: "company" })}>
+            + Add company
+          </button>
+        </div>
       </div>
 
       {error && <p style={{ color: "var(--missing)" }}>{error}</p>}
@@ -233,9 +268,13 @@ export default function Page() {
       <div className="register">
         {!selectedPersonId ? (
           <div className="empty">
-            Add a family member to start their filing register.
+            Add a family member or a company to start their filing register.
             <br />
-            <button className="addbtn" style={{ marginTop: 14 }} onClick={() => setModal({ kind: "addPerson" })}>
+            <button
+              className="addbtn"
+              style={{ marginTop: 14 }}
+              onClick={() => setModal({ kind: "addPerson", entityType: "person" })}
+            >
               + Add family member
             </button>
           </div>
@@ -263,8 +302,8 @@ export default function Page() {
                   className={"yearcell" + (editMode ? " editable" : "")}
                   onClick={() => editMode && setModal({ kind: "editYear", record: rec })}
                 >
-                  <div className="ay">AY {rec.ay}</div>
                   <div className="fy">FY {rec.fy}</div>
+                  <div className="ay">AY {rec.ay}</div>
                 </div>
                 {DOC_TYPES.map((dt) => {
                   const doc = rec.docs[dt.key];
@@ -289,7 +328,7 @@ export default function Page() {
       <footer>
         {selectedPerson
           ? `Documents for ${selectedPerson.name} are stored in Google Drive, in a folder per assessment year.`
-          : "Documents are stored in Google Drive, one folder per family member, one subfolder per assessment year."}
+          : "Documents are stored in Google Drive, one folder per family member or company, one subfolder per assessment year."}
       </footer>
 
       {modal?.kind === "doc" && (
@@ -314,32 +353,44 @@ export default function Page() {
         />
       )}
       {modal?.kind === "addPerson" && (
-        <AddPersonModal busy={busy} onClose={() => setModal(null)} onSave={handleAddPerson} />
+        <AddPersonModal
+          entityType={modal.entityType}
+          busy={busy}
+          onClose={() => setModal(null)}
+          onSave={(name) => handleAddPerson(name, modal.entityType)}
+        />
       )}
     </div>
   );
 }
 
 function AddPersonModal({
+  entityType,
   busy,
   onClose,
   onSave,
 }: {
+  entityType: EntityType;
   busy: boolean;
   onClose: () => void;
   onSave: (name: string) => void;
 }) {
   const [name, setName] = useState("");
+  const isCompany = entityType === "company";
 
   return (
     <div className="overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal">
-        <h2>Add family member</h2>
+        <h2>{isCompany ? "Add company" : "Add family member"}</h2>
         <div className="body">
           <div className="newform" style={{ gridTemplateColumns: "1fr" }}>
             <div>
               <label>Name</label>
-              <input placeholder="e.g. Poonam Mittal" value={name} onChange={(e) => setName(e.target.value)} />
+              <input
+                placeholder={isCompany ? "e.g. Mittal Portfolios Pvt Ltd" : "e.g. Poonam Mittal"}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
             </div>
           </div>
           <div className="actions">
@@ -378,6 +429,29 @@ function DocModal({
 }) {
   const label = DOC_TYPES.find((d) => d.key === docType)!.label;
   const doc = record.docs[docType];
+  const [downloading, setDownloading] = useState(false);
+
+  async function handleDownload() {
+    if (!doc) return;
+    setDownloading(true);
+    try {
+      const res = await fetch(`/api/file/${doc.fileId}?download=1`);
+      if (!res.ok) throw new Error("Download failed");
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = blobUrl;
+      a.download = doc.name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(blobUrl);
+    } catch (e: any) {
+      alert(e.message);
+    } finally {
+      setDownloading(false);
+    }
+  }
 
   return (
     <div className="overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
@@ -409,12 +483,12 @@ function DocModal({
 
           <div className="actions">
             {doc && (
-              <a href={`/api/file/${doc.fileId}?download=1`} className="primary" download={doc.name}>
-                Download
-              </a>
+              <button className="primary" disabled={downloading || busy} onClick={handleDownload}>
+                {downloading ? <Spinner /> : "Download"}
+              </button>
             )}
-            <label>
-              {doc ? "Replace" : "Upload"}
+            <label className={busy ? "loading" : undefined}>
+              {busy ? <Spinner /> : doc ? "Replace" : "Upload"}
               <input
                 type="file"
                 disabled={busy}

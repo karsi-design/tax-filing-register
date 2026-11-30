@@ -80,7 +80,9 @@ h1{
 .headerActions{display:flex;flex-direction:column;gap:8px;align-items:flex-end;}
 .headerActions .addbtn{width:100%;text-align:center;}
 
-.personbar{display:flex;align-items:center;gap:12px;margin-top:24px;flex-wrap:wrap;}
+.personbar{display:flex;align-items:center;gap:28px;margin-top:24px;flex-wrap:wrap;}
+.entityGroup{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+.entityGroup + .entityGroup{border-left:1px solid var(--border);padding-left:28px;}
 .personbar label{font-size:12.5px;color:var(--text-muted);}
 .personbar select{
   padding:10px 14px;
@@ -93,6 +95,7 @@ h1{
   min-width:190px;
 }
 .personbar select:focus{outline:2px solid var(--accent-dim);outline-offset:1px;}
+.personbar select:disabled{opacity:.5;cursor:not-allowed;}
 
 .register{
   margin-top:28px;
@@ -104,7 +107,7 @@ h1{
 }
 .row{
   display:grid;
-  grid-template-columns:140px repeat(4, minmax(0,1fr));
+  grid-template-columns:140px repeat(5, minmax(0,1fr));
   align-items:stretch;
   border-bottom:1px solid var(--border-soft);
 }
@@ -130,8 +133,8 @@ h1{
 }
 .yearcell.editable{cursor:pointer;}
 .yearcell.editable:hover{background:var(--surface-raised);}
-.yearcell .ay{font-family:var(--serif);font-size:19px;font-weight:500;line-height:1.2;white-space:nowrap;color:var(--text);}
-.yearcell .fy{font-size:12px;color:var(--text-muted);margin-top:4px;line-height:1.2;white-space:nowrap;}
+.yearcell .ay{font-size:12px;color:var(--text-muted);line-height:1.2;white-space:nowrap;}
+.yearcell .fy{font-family:var(--serif);font-size:19px;font-weight:500;margin-top:4px;line-height:1.2;white-space:nowrap;color:var(--text);}
 
 .doccell{
   min-height:68px;padding:12px 14px;
@@ -217,3 +220,6 @@ input[type=file]{display:none;}
 .newform input:focus{outline:2px solid var(--accent-dim);outline-offset:1px;}
 
 footer{margin-top:28px;font-size:12.5px;color:var(--text-muted);}
+
+.spinner{animation:spin .8s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg);}}
