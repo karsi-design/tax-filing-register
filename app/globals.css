@@ -204,7 +204,17 @@ h1{
   padding:7px 14px;font-size:12.5px;cursor:pointer;
 }
 .profileRemoveBtn:hover{background:rgba(201,139,126,.08);}
-.profileSaveBar{display:flex;justify-content:flex-end;}
+
+.profileSaveBar{display:flex;justify-content:flex-end;margin-top:4px;}
+.profileSaveBar button{
+  background:var(--accent);color:#1b1406;border:1px solid var(--accent);
+  font-weight:600;font-size:15px;padding:14px 32px;border-radius:10px;
+  cursor:pointer;transition:background .15s, transform .08s;
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  box-shadow:0 10px 24px rgba(200,160,89,.18);
+}
+.profileSaveBar button:hover{background:#d8b06c;transform:translateY(-1px);}
+.profileSaveBar button:disabled{opacity:.6;cursor:default;transform:none;}
 
 .overlay{
   position:fixed;inset:0;

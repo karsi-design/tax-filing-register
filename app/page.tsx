@@ -942,6 +942,7 @@ function ProfileFileSlot({
   onUpload: (file: File) => void;
 }) {
   const [downloading, setDownloading] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   async function handleDownload() {
     if (!file) return;
@@ -956,27 +957,63 @@ function ProfileFileSlot({
   }
 
   return (
-    <div className="profileFileSlot">
-      <span className={"chip" + (file ? " filled" : "")}>
-        <span className="dot" />
-        <span className="fname">{file ? file.name : "No file uploaded"}</span>
-      </span>
-      {file && (
-        <button className="addbtn ghost" disabled={downloading} onClick={handleDownload}>
-          {downloading ? <Spinner /> : "Download"}
-        </button>
+    <>
+      <div className="profileFileSlot">
+        <span className={"chip" + (file ? " filled" : "")}>
+          <span className="dot" />
+          <span className="fname">{file ? file.name : "No file uploaded"}</span>
+        </span>
+        {file && (
+          <button className="addbtn ghost" onClick={() => setPreviewOpen(true)}>
+            Preview
+          </button>
+        )}
+        {file && (
+          <button className="addbtn ghost" disabled={downloading} onClick={handleDownload}>
+            {downloading ? <Spinner /> : "Download"}
+          </button>
+        )}
+        <label className="addbtn ghost">
+          {uploading ? <Spinner /> : file ? "Replace" : "Upload"}
+          <input
+            type="file"
+            disabled={uploading}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) onUpload(f);
+            }}
+          />
+        </label>
+      </div>
+
+      {previewOpen && file && (
+        <div className="overlay" onClick={(e) => e.target === e.currentTarget && setPreviewOpen(false)}>
+          <div className="modal">
+            <h2>{file.name}</h2>
+            <div className="body">
+              {file.mimeType === "application/pdf" ? (
+                <div className="preview-box" style={{ minHeight: 360, padding: 0 }}>
+                  <iframe src={`/api/file/${file.fileId}`} style={{ width: "100%", height: 360, border: "none" }} />
+                </div>
+              ) : file.mimeType.startsWith("image/") ? (
+                <div className="preview-box">
+                  <img src={`/api/file/${file.fileId}`} alt={file.name} style={{ maxWidth: "100%", maxHeight: 300 }} />
+                </div>
+              ) : (
+                <div className="preview-box">Preview not available for this file type &mdash; use download.</div>
+              )}
+              <div className="actions">
+                <button className="primary" disabled={downloading} onClick={handleDownload}>
+                  {downloading ? <Spinner /> : "Download"}
+                </button>
+              </div>
+            </div>
+            <div className="closebar">
+              <button onClick={() => setPreviewOpen(false)}>Close</button>
+            </div>
+          </div>
+        </div>
       )}
-      <label className="addbtn ghost">
-        {uploading ? <Spinner /> : file ? "Replace" : "Upload"}
-        <input
-          type="file"
-          disabled={uploading}
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) onUpload(f);
-          }}
-        />
-      </label>
-    </div>
+    </>
   );
 }
