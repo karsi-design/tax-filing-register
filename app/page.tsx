@@ -537,7 +537,7 @@ function DocModal({
 
   return (
     <div className="overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal">
+      <div className={"modal" + (doc ? " preview" : "")}>
         <h2>{label}</h2>
         <div className="mmeta">
           AY {record.ay} &nbsp;&middot;&nbsp; FY {record.fy}
@@ -545,12 +545,12 @@ function DocModal({
         <div className="body">
           {doc ? (
             doc.mimeType === "application/pdf" ? (
-              <div className="preview-box" style={{ minHeight: 360, padding: 0 }}>
-                <iframe src={`/api/file/${doc.fileId}`} style={{ width: "100%", height: 360, border: "none" }} />
+              <div className="preview-box" style={{ padding: 0 }}>
+                <iframe src={`/api/file/${doc.fileId}`} style={{ width: "100%", height: "100%", border: "none" }} />
               </div>
             ) : doc.mimeType.startsWith("image/") ? (
               <div className="preview-box">
-                <img src={`/api/file/${doc.fileId}`} alt={doc.name} style={{ maxWidth: "100%", maxHeight: 300 }} />
+                <img src={`/api/file/${doc.fileId}`} alt={doc.name} style={{ maxWidth: "100%", maxHeight: "100%" }} />
               </div>
             ) : (
               <div className="preview-box">
@@ -988,16 +988,16 @@ function ProfileFileSlot({
 
       {previewOpen && file && (
         <div className="overlay" onClick={(e) => e.target === e.currentTarget && setPreviewOpen(false)}>
-          <div className="modal">
+          <div className="modal preview">
             <h2>{file.name}</h2>
             <div className="body">
               {file.mimeType === "application/pdf" ? (
-                <div className="preview-box" style={{ minHeight: 360, padding: 0 }}>
-                  <iframe src={`/api/file/${file.fileId}`} style={{ width: "100%", height: 360, border: "none" }} />
+                <div className="preview-box" style={{ padding: 0 }}>
+                  <iframe src={`/api/file/${file.fileId}`} style={{ width: "100%", height: "100%", border: "none" }} />
                 </div>
               ) : file.mimeType.startsWith("image/") ? (
                 <div className="preview-box">
-                  <img src={`/api/file/${file.fileId}`} alt={file.name} style={{ maxWidth: "100%", maxHeight: 300 }} />
+                  <img src={`/api/file/${file.fileId}`} alt={file.name} style={{ maxWidth: "100%", maxHeight: "100%" }} />
                 </div>
               ) : (
                 <div className="preview-box">Preview not available for this file type &mdash; use download.</div>
