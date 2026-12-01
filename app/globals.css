@@ -76,6 +76,10 @@ h1{
 }
 .addbtn.ghost:hover{border-color:var(--accent-dim);color:var(--accent);background:var(--surface-raised);}
 .addbtn.ghost.active{border-color:var(--accent);color:var(--accent);background:rgba(200,160,89,.08);}
+.addbtn.ghost.danger{border-color:#6b4a42;color:#c98b7e;}
+.addbtn.ghost.danger:hover{border-color:#c98b7e;background:rgba(201,139,126,.08);}
+.addbtn.ghost.danger:disabled{opacity:.4;cursor:not-allowed;}
+.addbtn.ghost.danger:disabled:hover{background:transparent;border-color:#6b4a42;}
 
 .headerActions{display:flex;flex-direction:column;gap:8px;align-items:flex-end;}
 .headerActions .addbtn{width:100%;text-align:center;}

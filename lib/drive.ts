@@ -113,6 +113,13 @@ export async function ensurePerson(name: string, type: EntityType = "person"): P
   return { id: created.data.id!, name: created.data.name!, type };
 }
 
+/** Moves a family member's or company's entire folder to Google Drive's trash — recoverable
+ *  from Drive if this was a mistake, but immediately disappears from the app. */
+export async function trashEntity(id: string): Promise<void> {
+  const drive = getDrive();
+  await drive.files.update({ fileId: id, requestBody: { trashed: true } });
+}
+
 /** Lists every filing-year folder under one person's folder, each with its uploaded documents. */
 export async function listRecords(personId: string): Promise<FilingRecord[]> {
   const drive = getDrive();
@@ -276,6 +283,8 @@ export type Profile = {
   aadhaarFile: ProfileFile;
   panNumber: string;
   panFile: ProfileFile;
+  gstNumber: string;
+  gstFile: ProfileFile;
   bankAccounts: BankAccount[];
   depositoryDetails: DepositoryDetail[];
 };
@@ -284,6 +293,8 @@ const EMPTY_PROFILE: Profile = {
   aadhaarFile: null,
   panNumber: "",
   panFile: null,
+  gstNumber: "",
+  gstFile: null,
   bankAccounts: [],
   depositoryDetails: [],
 };

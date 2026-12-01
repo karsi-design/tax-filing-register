@@ -1,5 +1,5 @@
-import { NextResponse } from "next/server";
-import { listPeople, ensurePerson } from "@/lib/drive";
+import { NextRequest, NextResponse } from "next/server";
+import { listPeople, ensurePerson, trashEntity } from "@/lib/drive";
 
 export const dynamic = "force-dynamic";
 
@@ -27,5 +27,19 @@ export async function POST(req: Request) {
   } catch (err: any) {
     console.error(err);
     return NextResponse.json({ error: err.message ?? "Failed to add" }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const id = req.nextUrl.searchParams.get("id");
+    if (!id) {
+      return NextResponse.json({ error: "id is required" }, { status: 400 });
+    }
+    await trashEntity(id);
+    return NextResponse.json({ ok: true });
+  } catch (err: any) {
+    console.error(err);
+    return NextResponse.json({ error: err.message ?? "Failed to remove" }, { status: 500 });
   }
 }

@@ -39,6 +39,8 @@ type Profile = {
   aadhaarFile: ProfileFile;
   panNumber: string;
   panFile: ProfileFile;
+  gstNumber: string;
+  gstFile: ProfileFile;
   bankAccounts: BankAccount[];
   depositoryDetails: DepositoryDetail[];
 };
@@ -47,6 +49,8 @@ const EMPTY_PROFILE: Profile = {
   aadhaarFile: null,
   panNumber: "",
   panFile: null,
+  gstNumber: "",
+  gstFile: null,
   bankAccounts: [],
   depositoryDetails: [],
 };
@@ -106,6 +110,7 @@ export default function Page() {
   const [busy, setBusy] = useState(false);
   const [editMode, setEditMode] = useState(false);
   const [activeTab, setActiveTab] = useState<"register" | "profile">("register");
+  const [entityCategory, setEntityCategory] = useState<EntityType>("person");
 
   async function loadPeople(selectId?: string) {
     try {
@@ -162,7 +167,7 @@ export default function Page() {
       await loadPeople(data.person.id);
       // Jump straight to the Profile tab for a new family member so Aadhaar/PAN/bank
       // details can be added right away; companies just land on the register as usual.
-      setActiveTab(entityType === "person" ? "profile" : "register");
+      setActiveTab("profile");
       setModal(null);
     } catch (e: any) {
       alert(e.message);
@@ -254,13 +259,39 @@ export default function Page() {
   const selectedPerson = people?.find((p) => p.id === selectedPersonId) ?? null;
   const familyMembers = people?.filter((p) => p.type === "person") ?? [];
   const companies = people?.filter((p) => p.type === "company") ?? [];
-  const showTabs = selectedPerson?.type === "person";
+  const currentList = entityCategory === "person" ? familyMembers : companies;
+  const showTabs = !!selectedPerson;
   const showRegister = !showTabs || activeTab === "register";
   const showProfile = showTabs && activeTab === "profile";
 
   function selectPerson(id: string | null) {
     setSelectedPersonId(id);
     setActiveTab("register");
+  }
+
+  function switchCategory(cat: EntityType) {
+    setEntityCategory(cat);
+    selectPerson(null);
+  }
+
+  async function handleRemoveSelected() {
+    if (!selectedPersonId || !selectedPerson) return;
+    const ok = confirm(
+      `Remove ${selectedPerson.name}? This moves all their filing years, documents and profile details to Google Drive's trash — you can restore them from Drive if this was a mistake, but they'll disappear from this app.`
+    );
+    if (!ok) return;
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/people?id=${encodeURIComponent(selectedPersonId)}`, { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Could not remove");
+      selectPerson(null);
+      await loadPeople();
+    } catch (e: any) {
+      alert(e.message);
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -288,47 +319,45 @@ export default function Page() {
         )}
       </header>
 
+      <div className="tabbar categoryTabs">
+        <button
+          className={"tabbtn" + (entityCategory === "person" ? " active" : "")}
+          onClick={() => switchCategory("person")}
+        >
+          Individuals
+        </button>
+        <button
+          className={"tabbtn" + (entityCategory === "company" ? " active" : "")}
+          onClick={() => switchCategory("company")}
+        >
+          Companies
+        </button>
+      </div>
+
       <div className="personbar">
         <div className="entityGroup">
-          <label htmlFor="personSelect">Family member</label>
+          <label htmlFor="entitySelect">{entityCategory === "person" ? "Family member" : "Company"}</label>
           <div className="entityControls">
             <select
-              id="personSelect"
-              value={selectedPerson?.type === "person" ? selectedPersonId ?? "" : ""}
+              id="entitySelect"
+              value={selectedPersonId ?? ""}
               onChange={(e) => selectPerson(e.target.value || null)}
-              disabled={!familyMembers.length}
+              disabled={!currentList.length}
             >
-              <option value="">{familyMembers.length ? "Choose\u2026" : "No family members yet"}</option>
-              {familyMembers.map((p) => (
+              <option value="">
+                {currentList.length ? "Choose\u2026" : entityCategory === "person" ? "No family members yet" : "No companies yet"}
+              </option>
+              {currentList.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
                 </option>
               ))}
             </select>
-            <button className="addbtn ghost" onClick={() => setModal({ kind: "addPerson", entityType: "person" })}>
-              + Add family member
+            <button className="addbtn ghost" onClick={() => setModal({ kind: "addPerson", entityType: entityCategory })}>
+              + Add {entityCategory === "person" ? "family member" : "company"}
             </button>
-          </div>
-        </div>
-
-        <div className="entityGroup">
-          <label htmlFor="companySelect">Company</label>
-          <div className="entityControls">
-            <select
-              id="companySelect"
-              value={selectedPerson?.type === "company" ? selectedPersonId ?? "" : ""}
-              onChange={(e) => selectPerson(e.target.value || null)}
-              disabled={!companies.length}
-            >
-              <option value="">{companies.length ? "Choose\u2026" : "No companies yet"}</option>
-              {companies.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-            <button className="addbtn ghost" onClick={() => setModal({ kind: "addPerson", entityType: "company" })}>
-              + Add company
+            <button className="addbtn ghost danger" disabled={!selectedPersonId} onClick={handleRemoveSelected}>
+              Remove
             </button>
           </div>
         </div>
@@ -415,7 +444,9 @@ export default function Page() {
         </div>
       )}
 
-      {showProfile && selectedPersonId && <ProfileTab personId={selectedPersonId} />}
+      {showProfile && selectedPersonId && selectedPerson && (
+        <ProfileTab personId={selectedPersonId} entityType={selectedPerson.type} />
+      )}
 
       <footer>
         {selectedPerson
@@ -711,7 +742,7 @@ function EditYearModal({
   );
 }
 
-function ProfileTab({ personId }: { personId: string }) {
+function ProfileTab({ personId, entityType }: { personId: string; entityType: EntityType }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
@@ -810,25 +841,47 @@ function ProfileTab({ personId }: { personId: string }) {
 
   return (
     <div className="profile">
-      <div className="profileSection">
-        <div className="profileSectionHead">
-          <h3>Aadhaar</h3>
-        </div>
-        <div className="profileCard">
-          <div className="profileCardGrid" style={{ gridTemplateColumns: "1fr" }}>
-            <input
-              placeholder="1234 5678 9012"
-              value={profile.aadhaarNumber}
-              onChange={(e) => set("aadhaarNumber", e.target.value)}
+      {entityType === "person" ? (
+        <div className="profileSection">
+          <div className="profileSectionHead">
+            <h3>Aadhaar</h3>
+          </div>
+          <div className="profileCard">
+            <div className="profileCardGrid" style={{ gridTemplateColumns: "1fr" }}>
+              <input
+                placeholder="1234 5678 9012"
+                value={profile.aadhaarNumber}
+                onChange={(e) => set("aadhaarNumber", e.target.value)}
+              />
+            </div>
+            <ProfileFileSlot
+              file={profile.aadhaarFile}
+              uploading={uploadingKey === "aadhaar"}
+              onUpload={async (f) => set("aadhaarFile", await uploadProfileFile("aadhaar", f))}
             />
           </div>
-          <ProfileFileSlot
-            file={profile.aadhaarFile}
-            uploading={uploadingKey === "aadhaar"}
-            onUpload={async (f) => set("aadhaarFile", await uploadProfileFile("aadhaar", f))}
-          />
         </div>
-      </div>
+      ) : (
+        <div className="profileSection">
+          <div className="profileSectionHead">
+            <h3>GST</h3>
+          </div>
+          <div className="profileCard">
+            <div className="profileCardGrid" style={{ gridTemplateColumns: "1fr" }}>
+              <input
+                placeholder="22AAAAA0000A1Z5"
+                value={profile.gstNumber}
+                onChange={(e) => set("gstNumber", e.target.value)}
+              />
+            </div>
+            <ProfileFileSlot
+              file={profile.gstFile}
+              uploading={uploadingKey === "gst"}
+              onUpload={async (f) => set("gstFile", await uploadProfileFile("gst", f))}
+            />
+          </div>
+        </div>
+      )}
 
       <div className="profileSection">
         <div className="profileSectionHead">
