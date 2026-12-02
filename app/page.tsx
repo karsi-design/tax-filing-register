@@ -386,14 +386,14 @@ export default function Page() {
         <div className="register">
           {!selectedPersonId ? (
             <div className="empty">
-              Add a family member or a company to start their filing register.
+              Add {entityCategory === "person" ? "a family member" : "a company"} to start their filing register.
               <br />
               <button
                 className="addbtn"
                 style={{ marginTop: 14 }}
-                onClick={() => setModal({ kind: "addPerson", entityType: "person" })}
+                onClick={() => setModal({ kind: "addPerson", entityType: entityCategory })}
               >
-                + Add family member
+                + Add {entityCategory === "person" ? "family member" : "company"}
               </button>
             </div>
           ) : records === null ? (
