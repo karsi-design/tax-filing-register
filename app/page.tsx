@@ -39,7 +39,16 @@ type Profile = {
   aadhaarFile: ProfileFile;
   panNumber: string;
   panFile: ProfileFile;
+  // Company-only fields. CIN, Registration Number, Date of Incorporation and ROC all come
+  // from the same MCA master data document, so they stay together as one section in the UI.
+  cin: string;
+  registrationNumber: string;
+  dateOfIncorporation: string;
+  roc: string;
+  mcaFile: ProfileFile;
   gstNumber: string;
+  gstRegistrationDate: string;
+  registeredAddress: string;
   gstFile: ProfileFile;
   bankAccounts: BankAccount[];
   depositoryDetails: DepositoryDetail[];
@@ -49,7 +58,14 @@ const EMPTY_PROFILE: Profile = {
   aadhaarFile: null,
   panNumber: "",
   panFile: null,
+  cin: "",
+  registrationNumber: "",
+  dateOfIncorporation: "",
+  roc: "",
+  mcaFile: null,
   gstNumber: "",
+  gstRegistrationDate: "",
+  registeredAddress: "",
   gstFile: null,
   bankAccounts: [],
   depositoryDetails: [],
@@ -862,25 +878,64 @@ function ProfileTab({ personId, entityType }: { personId: string; entityType: En
           </div>
         </div>
       ) : (
-        <div className="profileSection">
-          <div className="profileSectionHead">
-            <h3>GST</h3>
-          </div>
-          <div className="profileCard">
-            <div className="profileCardGrid" style={{ gridTemplateColumns: "1fr" }}>
-              <input
-                placeholder="22AAAAA0000A1Z5"
-                value={profile.gstNumber}
-                onChange={(e) => set("gstNumber", e.target.value)}
+        <>
+          <div className="profileSection">
+            <div className="profileSectionHead">
+              <h3>Company Details</h3>
+            </div>
+            <div className="profileCard">
+              <div className="profileCardGrid">
+                <input placeholder="CIN" value={profile.cin} onChange={(e) => set("cin", e.target.value)} />
+                <input
+                  placeholder="Registration Number"
+                  value={profile.registrationNumber}
+                  onChange={(e) => set("registrationNumber", e.target.value)}
+                />
+                <input
+                  placeholder="Date of Incorporation"
+                  value={profile.dateOfIncorporation}
+                  onChange={(e) => set("dateOfIncorporation", e.target.value)}
+                />
+                <input placeholder="ROC" value={profile.roc} onChange={(e) => set("roc", e.target.value)} />
+              </div>
+              <ProfileFileSlot
+                file={profile.mcaFile}
+                uploading={uploadingKey === "mca"}
+                onUpload={async (f) => set("mcaFile", await uploadProfileFile("mca", f))}
               />
             </div>
-            <ProfileFileSlot
-              file={profile.gstFile}
-              uploading={uploadingKey === "gst"}
-              onUpload={async (f) => set("gstFile", await uploadProfileFile("gst", f))}
-            />
           </div>
-        </div>
+
+          <div className="profileSection">
+            <div className="profileSectionHead">
+              <h3>GST</h3>
+            </div>
+            <div className="profileCard">
+              <div className="profileCardGrid">
+                <input
+                  placeholder="GSTIN (e.g. 22AAAAA0000A1Z5)"
+                  value={profile.gstNumber}
+                  onChange={(e) => set("gstNumber", e.target.value)}
+                />
+                <input
+                  placeholder="GST Registration Date"
+                  value={profile.gstRegistrationDate}
+                  onChange={(e) => set("gstRegistrationDate", e.target.value)}
+                />
+                <input
+                  placeholder="Registered Address"
+                  value={profile.registeredAddress}
+                  onChange={(e) => set("registeredAddress", e.target.value)}
+                />
+              </div>
+              <ProfileFileSlot
+                file={profile.gstFile}
+                uploading={uploadingKey === "gst"}
+                onUpload={async (f) => set("gstFile", await uploadProfileFile("gst", f))}
+              />
+            </div>
+          </div>
+        </>
       )}
 
       <div className="profileSection">

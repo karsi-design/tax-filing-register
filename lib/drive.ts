@@ -283,7 +283,14 @@ export type Profile = {
   aadhaarFile: ProfileFile;
   panNumber: string;
   panFile: ProfileFile;
+  cin: string;
+  registrationNumber: string;
+  dateOfIncorporation: string;
+  roc: string;
+  mcaFile: ProfileFile;
   gstNumber: string;
+  gstRegistrationDate: string;
+  registeredAddress: string;
   gstFile: ProfileFile;
   bankAccounts: BankAccount[];
   depositoryDetails: DepositoryDetail[];
@@ -293,7 +300,14 @@ const EMPTY_PROFILE: Profile = {
   aadhaarFile: null,
   panNumber: "",
   panFile: null,
+  cin: "",
+  registrationNumber: "",
+  dateOfIncorporation: "",
+  roc: "",
+  mcaFile: null,
   gstNumber: "",
+  gstRegistrationDate: "",
+  registeredAddress: "",
   gstFile: null,
   bankAccounts: [],
   depositoryDetails: [],
